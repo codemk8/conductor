@@ -1,0 +1,315 @@
+{
+ "goal": "Add a deterministic rule-based course-quality linter (Spark linter) to inkling: pluggable lint engine in lib/quality/, four rule modules, a text formatter, and a tsx CLI script that exits 1 on error-severity issues.",
+ "repo": "/home/claude/inkling",
+ "nodes": [
+  {
+   "id": "quality-core",
+   "title": "Lint engine core: shared types, makeIssue helper, runCourseLint",
+   "spec": "Create the core of a deterministic course-quality lint engine in lib/quality/. This is a NEW module, distinct from lib/ai/generators/card-lint.ts (generation-time deixis checks) — do NOT modify or import that file.\n\nFile 1: lib/quality/types.ts — pure type definitions, importing CourseRecord, LessonRecord, StepRecord from '@/lib/lesson/types'. Define EXACTLY these exported types:\n  export type LintSeverity = 'error' | 'warn';\n  export type LintLocation = { lessonIndex: number | null; stepIndex: number | null };  // null = course-level (or lesson-level when only stepIndex is null); indexes are 0-based\n  export type LintIssue = { ruleId: string; severity: LintSeverity; message: string; location: LintLocation };\n  export type LessonWithSteps = { lesson: LessonRecord; steps: StepRecord[] };\n  export type CourseLintInput = { course: CourseRecord; lessons: LessonWithSteps[] };\n  export type LintRule = { id: string; description?: string; check(input: CourseLintInput): LintIssue[] };\n  export type LintReport = { issues: LintIssue[]; errorCount: number; warnCount: number };\n\nFile 2: lib/quality/engine.ts — implements:\n  export function makeIssue(ruleId: string, severity: LintSeverity, message: string, location?: Partial<LintLocation>): LintIssue — returns a LintIssue whose location defaults missing fields to null (e.g. makeIssue('x','error','m') has location {lessonIndex:null, stepIndex:null}; makeIssue('x','warn','m',{lessonIndex:2}) has {lessonIndex:2, stepIndex:null}).\n  export function runCourseLint(input: CourseLintInput, rules: LintRule[]): LintReport — the engine walks the course: it first builds a NORMALIZED copy of the input (do not mutate the original): lessons sorted ascending by lesson.position, each lesson's steps sorted ascending by step.position. It then dispatches: calls each rule's check(normalizedInput) in order, concatenates all returned issues, then STABLE-sorts the combined issues by location: course-level issues (lessonIndex null) first, then ascending lessonIndex; within a lesson, stepIndex null first, then ascending stepIndex. Finally computes errorCount (# issues with severity 'error') and warnCount (# with 'warn') and returns { issues, errorCount, warnCount }. With an empty rules array it returns { issues: [], errorCount: 0, warnCount: 0 }.\n\nNo Supabase, no network, no Next.js runtime — pure functions over plain data. Tests are colocated vitest (lib/quality/engine.test.ts). Run with: npx vitest run lib/quality/engine.test.ts",
+   "target_files": [
+    "lib/quality/types.ts",
+    "lib/quality/engine.ts",
+    "lib/quality/engine.test.ts"
+   ],
+   "provides": [
+    {
+     "name": "LintSeverity",
+     "file": "lib/quality/types.ts",
+     "signature": "export type LintSeverity = 'error' | 'warn';",
+     "description": "Severity of a lint issue."
+    },
+    {
+     "name": "LintLocation",
+     "file": "lib/quality/types.ts",
+     "signature": "export type LintLocation = { lessonIndex: number | null; stepIndex: number | null };",
+     "description": "0-based location of an issue; null lessonIndex = course-level, null stepIndex = lesson-level."
+    },
+    {
+     "name": "LintIssue",
+     "file": "lib/quality/types.ts",
+     "signature": "export type LintIssue = { ruleId: string; severity: LintSeverity; message: string; location: LintLocation };",
+     "description": "A single lint finding with stable rule id, severity, human message, and location."
+    },
+    {
+     "name": "LessonWithSteps",
+     "file": "lib/quality/types.ts",
+     "signature": "export type LessonWithSteps = { lesson: LessonRecord; steps: StepRecord[] };",
+     "description": "A lesson paired with its ordered steps."
+    },
+    {
+     "name": "CourseLintInput",
+     "file": "lib/quality/types.ts",
+     "signature": "export type CourseLintInput = { course: CourseRecord; lessons: LessonWithSteps[] };",
+     "description": "A full course (course + lessons + steps) as lint input."
+    },
+    {
+     "name": "LintRule",
+     "file": "lib/quality/types.ts",
+     "signature": "export type LintRule = { id: string; description?: string; check(input: CourseLintInput): LintIssue[] };",
+     "description": "Pluggable rule interface; the engine dispatches the normalized input to check()."
+    },
+    {
+     "name": "LintReport",
+     "file": "lib/quality/types.ts",
+     "signature": "export type LintReport = { issues: LintIssue[]; errorCount: number; warnCount: number };",
+     "description": "Aggregated, location-sorted lint result."
+    },
+    {
+     "name": "makeIssue",
+     "file": "lib/quality/engine.ts",
+     "signature": "export function makeIssue(ruleId: string, severity: LintSeverity, message: string, location?: Partial<LintLocation>): LintIssue",
+     "description": "Issue constructor defaulting missing location fields to null."
+    },
+    {
+     "name": "runCourseLint",
+     "file": "lib/quality/engine.ts",
+     "signature": "export function runCourseLint(input: CourseLintInput, rules: LintRule[]): LintReport",
+     "description": "Normalizes step/lesson order by position, dispatches to rules, sorts issues by location, computes severity counts."
+    }
+   ],
+   "requires": [],
+   "depends_on": [],
+   "acceptance_tests": [
+    {
+     "file": "lib/quality/engine.test.ts",
+     "code": "import { describe, it, expect } from 'vitest';\nimport { runCourseLint, makeIssue } from '@/lib/quality/engine';\nimport type { CourseLintInput, LintIssue, LintRule } from '@/lib/quality/types';\nimport type { CourseRecord, LessonRecord, StepRecord } from '@/lib/lesson/types';\n\nconst baseCourse: CourseRecord = {\n  id: 'c1',\n  slug: 'c',\n  slug_title: 'c',\n  slug_suffix: 'abc123',\n  title: 'Test Course',\n  hook: 'What if the steady tick of your watch depended on how fast you move?',\n  tier: 'spark',\n  difficulty: 1,\n  status: 'draft',\n};\n\nfunction lesson(i: number): LessonRecord {\n  return { id: `l${i}`, course_id: 'c1', position: i, title: `Lesson ${i}` };\n}\n\nfunction step(pos: number, type: StepRecord['type'], payload: Record<string, unknown> = { body: 'x' }): StepRecord {\n  return { id: `s${pos}`, lesson_id: 'l', position: pos, type, payload: payload as StepRecord['payload'] };\n}\n\ndescribe('runCourseLint', () => {\n  const input: CourseLintInput = {\n    course: baseCourse,\n    lessons: [{ lesson: lesson(0), steps: [step(0, 'prose')] }],\n  };\n\n  it('returns an empty report when no rules are given', () => {\n    const report = runCourseLint(input, []);\n    expect(report.issues).toEqual([]);\n    expect(report.errorCount).toBe(0);\n    expect(report.warnCount).toBe(0);\n  });\n\n  it('aggregates issues from all rules and counts severities', () => {\n    const r1: LintRule = {\n      id: 'r1',\n      check: () => [makeIssue('r1', 'error', 'boom', { lessonIndex: 0, stepIndex: 0 })],\n    };\n    const r2: LintRule = {\n      id: 'r2',\n      check: () => [\n        makeIssue('r2', 'warn', 'meh'),\n        makeIssue('r2', 'warn', 'meh2', { lessonIndex: 0 }),\n      ],\n    };\n    const report = runCourseLint(input, [r1, r2]);\n    expect(report.issues).toHaveLength(3);\n    expect(report.errorCount).toBe(1);\n    expect(report.warnCount).toBe(2);\n  });\n\n  it('sorts issues: course-level first, then by lesson and step index', () => {\n    const rule: LintRule = {\n      id: 'r',\n      check: () => [\n        makeIssue('r', 'warn', 'late', { lessonIndex: 1, stepIndex: 1 }),\n        makeIssue('r', 'warn', 'course-level'),\n        makeIssue('r', 'warn', 'early', { lessonIndex: 0, stepIndex: 0 }),\n      ],\n    };\n    const two: CourseLintInput = {\n      course: baseCourse,\n      lessons: [\n        { lesson: lesson(0), steps: [step(0, 'prose'), step(1, 'prose')] },\n        { lesson: lesson(1), steps: [step(0, 'prose'), step(1, 'prose')] },\n      ],\n    };\n    const msgs = runCourseLint(two, [rule]).issues.map((i) => i.message);\n    expect(msgs).toEqual(['course-level', 'early', 'late']);\n  });\n\n  it('dispatches steps sorted by position', () => {\n    const seen: string[][] = [];\n    const probe: LintRule = {\n      id: 'probe',\n      check: (inp) => {\n        seen.push(inp.lessons[0].steps.map((s) => s.id));\n        return [];\n      },\n    };\n    const shuffled: CourseLintInput = {\n      course: baseCourse,\n      lessons: [\n        {\n          lesson: lesson(0),\n          steps: [step(2, 'prose'), step(0, 'prose'), step(1, 'prose')],\n        },\n      ],\n    };\n    runCourseLint(shuffled, [probe]);\n    expect(seen[0]).toEqual(['s0', 's1', 's2']);\n  });\n});\n\ndescribe('makeIssue', () => {\n  it('defaults location to course level', () => {\n    const issue: LintIssue = makeIssue('x', 'error', 'msg');\n    expect(issue).toEqual({\n      ruleId: 'x',\n      severity: 'error',\n      message: 'msg',\n      location: { lessonIndex: null, stepIndex: null },\n    });\n  });\n\n  it('fills partial locations', () => {\n    const issue = makeIssue('x', 'warn', 'msg', { lessonIndex: 2 });\n    expect(issue.location).toEqual({ lessonIndex: 2, stepIndex: null });\n  });\n});\n"
+    }
+   ],
+   "est_loc": 120,
+   "status": "planned"
+  },
+  {
+   "id": "rule-hook-quality",
+   "title": "hook-quality rule module",
+   "spec": "Implement the 'hook-quality' lint rule at lib/quality/rules/hook-quality.ts for the Spark linter. Do NOT modify lib/ai/generators/card-lint.ts.\n\nImport types from '@/lib/quality/types' (already landed): LintRule = { id: string; description?: string; check(input: CourseLintInput): LintIssue[] }; CourseLintInput = { course: CourseRecord; lessons: { lesson: LessonRecord; steps: StepRecord[] }[] }; LintIssue = { ruleId; severity: 'error'|'warn'; message; location: { lessonIndex: number|null; stepIndex: number|null } }. Use makeIssue from '@/lib/quality/engine' to build issues. CourseRecord/StepRecord come from '@/lib/lesson/types' (StepRecord has .type and .payload; prose payload has body: string).\n\nExport: export const hookQualityRule: LintRule with id 'hook-quality'. check(input) behavior (deterministic, in this order):\n1. If input.course.hook is missing or blank after trim: emit ONE 'error' issue at course level ({lessonIndex:null, stepIndex:null}) and SKIP checks 2-3.\n2. Else if trimmed hook length < 40 or > 240 chars: emit one 'warn' at course level (mention the length bounds in the message).\n3. Independently of 2: if the trimmed hook does not end with '?', '!', '…', or '...': emit one 'warn' at course level whose message contains the word 'curiosity' (a hook should end on curiosity — a question or open loop — not a bland statement).\n4. Wall-of-text check (independent of 1-3): if the first lesson exists and its FIRST step (array order) has type 'prose' with a payload.body string longer than 700 chars, emit one 'warn' at {lessonIndex:0, stepIndex:0}. Non-prose first steps are never flagged. Missing/empty lessons: skip.\nAll issues carry ruleId 'hook-quality'. Pure function, no I/O.\n\nColocated vitest test lib/quality/rules/hook-quality.test.ts. Run: npx vitest run lib/quality/rules/hook-quality.test.ts",
+   "target_files": [
+    "lib/quality/rules/hook-quality.ts",
+    "lib/quality/rules/hook-quality.test.ts"
+   ],
+   "provides": [
+    {
+     "name": "hookQualityRule",
+     "file": "lib/quality/rules/hook-quality.ts",
+     "signature": "export const hookQualityRule: LintRule",
+     "description": "Checks hook presence, 40-240 char length, curiosity ending, and that the first step of the first lesson is not a >700-char prose wall of text."
+    }
+   ],
+   "requires": [
+    "LintRule",
+    "LintIssue",
+    "CourseLintInput",
+    "LintSeverity",
+    "LintLocation",
+    "makeIssue"
+   ],
+   "depends_on": [
+    "quality-core"
+   ],
+   "acceptance_tests": [
+    {
+     "file": "lib/quality/rules/hook-quality.test.ts",
+     "code": "import { describe, it, expect } from 'vitest';\nimport { hookQualityRule } from '@/lib/quality/rules/hook-quality';\nimport type { CourseLintInput } from '@/lib/quality/types';\nimport type { CourseRecord, StepRecord } from '@/lib/lesson/types';\n\nconst GOOD_HOOK = 'What if the steady tick of your watch depended on how fast you move?';\n\nfunction makeInput(hook: string, firstStep?: StepRecord): CourseLintInput {\n  const course: CourseRecord = {\n    id: 'c1',\n    slug: 'c',\n    slug_title: 'c',\n    slug_suffix: 'abc123',\n    title: 'T',\n    hook,\n    tier: 'spark',\n    difficulty: 1,\n    status: 'draft',\n  };\n  const fallback: StepRecord = {\n    id: 's0',\n    lesson_id: 'l0',\n    position: 0,\n    type: 'prose',\n    payload: { body: 'Short intro.' } as StepRecord['payload'],\n  };\n  return {\n    course,\n    lessons: [\n      {\n        lesson: { id: 'l0', course_id: 'c1', position: 0, title: 'Lesson 1' },\n        steps: [firstStep ?? fallback],\n      },\n    ],\n  };\n}\n\ndescribe('hookQualityRule', () => {\n  it('has the stable id', () => {\n    expect(hookQualityRule.id).toBe('hook-quality');\n  });\n\n  it('passes a good hook and a short opening prose step', () => {\n    expect(hookQualityRule.check(makeInput(GOOD_HOOK))).toEqual([]);\n  });\n\n  it('errors once on a blank hook at course level', () => {\n    const issues = hookQualityRule.check(makeInput('   '));\n    expect(issues).toHaveLength(1);\n    expect(issues[0].severity).toBe('error');\n    expect(issues[0].ruleId).toBe('hook-quality');\n    expect(issues[0].location).toEqual({ lessonIndex: null, stepIndex: null });\n  });\n\n  it('warns when the hook is shorter than 40 chars', () => {\n    const issues = hookQualityRule.check(makeInput('Why is that?'));\n    expect(issues).toHaveLength(1);\n    expect(issues[0].severity).toBe('warn');\n  });\n\n  it('warns when the hook is longer than 240 chars', () => {\n    const issues = hookQualityRule.check(makeInput('What '.repeat(50) + 'now?'));\n    expect(issues).toHaveLength(1);\n    expect(issues[0].severity).toBe('warn');\n  });\n\n  it('warns when the hook ends flat instead of with curiosity', () => {\n    const issues = hookQualityRule.check(\n      makeInput('The universe hides a strange secret inside every moving clock.'),\n    );\n    expect(issues).toHaveLength(1);\n    expect(issues[0].severity).toBe('warn');\n    expect(issues[0].message).toMatch(/curiosity/i);\n  });\n\n  it('accepts hooks ending with an ellipsis', () => {\n    expect(\n      hookQualityRule.check(\n        makeInput('Somewhere inside every moving clock, time itself starts to slip...'),\n      ),\n    ).toEqual([]);\n  });\n\n  it('warns when the first step of the first lesson is a wall of text', () => {\n    const wall: StepRecord = {\n      id: 's0',\n      lesson_id: 'l0',\n      position: 0,\n      type: 'prose',\n      payload: { body: 'x'.repeat(800) } as StepRecord['payload'],\n    };\n    const issues = hookQualityRule.check(makeInput(GOOD_HOOK, wall));\n    expect(issues).toHaveLength(1);\n    expect(issues[0].severity).toBe('warn');\n    expect(issues[0].location).toEqual({ lessonIndex: 0, stepIndex: 0 });\n  });\n\n  it('ignores long non-prose first steps', () => {\n    const mc: StepRecord = {\n      id: 's0',\n      lesson_id: 'l0',\n      position: 0,\n      type: 'multiple_choice',\n      payload: {\n        question: 'x'.repeat(800),\n        options: [\n          { id: 'a', label: 'A' },\n          { id: 'b', label: 'B' },\n        ],\n      } as StepRecord['payload'],\n    };\n    expect(hookQualityRule.check(makeInput(GOOD_HOOK, mc))).toEqual([]);\n  });\n});\n"
+    }
+   ],
+   "est_loc": 70,
+   "status": "planned"
+  },
+  {
+   "id": "rule-interaction-rhythm",
+   "title": "interaction-rhythm rule module",
+   "spec": "Implement the 'interaction-rhythm' lint rule at lib/quality/rules/interaction-rhythm.ts for the Spark linter. Do NOT modify lib/ai/generators/card-lint.ts.\n\nImport types from '@/lib/quality/types' (already landed): LintRule = { id: string; description?: string; check(input: CourseLintInput): LintIssue[] }; CourseLintInput = { course: CourseRecord; lessons: { lesson: LessonRecord; steps: StepRecord[] }[] }; LintIssue locations are { lessonIndex: number|null; stepIndex: number|null } (0-based). Use makeIssue from '@/lib/quality/engine'. StepRecord (from '@/lib/lesson/types') has .type ('prose'|'multiple_choice'|'interactive'|'reveal'|'explain_back'|'image') and .payload (interactive payload has optional prompt: string).\n\nExport: export const interactionRhythmRule: LintRule with id 'interaction-rhythm'. check(input) walks every lesson (index li), using step array order, and emits (all with ruleId 'interaction-rhythm'):\n1. Consecutive-prose runs: for each MAXIMAL run of 3 or more consecutive steps of type 'prose', emit exactly ONE 'warn' located at {lessonIndex: li, stepIndex: <index of the first step of the run>}. A run of 4+ prose steps still yields one issue; two separate runs yield two issues.\n2. Missing interaction: if the lesson contains NO step of type 'interactive' and NO step of type 'multiple_choice', emit one 'error' at {lessonIndex: li, stepIndex: null} (also applies to lessons with zero steps).\n3. Interactive prompt: for every step of type 'interactive' whose payload.prompt is missing, not a string, or blank after trim, emit one 'warn' at {lessonIndex: li, stepIndex: <that step's index>}.\nLessons are independent. Pure function, no I/O.\n\nColocated vitest test lib/quality/rules/interaction-rhythm.test.ts. Run: npx vitest run lib/quality/rules/interaction-rhythm.test.ts",
+   "target_files": [
+    "lib/quality/rules/interaction-rhythm.ts",
+    "lib/quality/rules/interaction-rhythm.test.ts"
+   ],
+   "provides": [
+    {
+     "name": "interactionRhythmRule",
+     "file": "lib/quality/rules/interaction-rhythm.ts",
+     "signature": "export const interactionRhythmRule: LintRule",
+     "description": "Warns on 3+ consecutive prose steps and promptless interactives; errors on lessons with no interactive or multiple_choice step."
+    }
+   ],
+   "requires": [
+    "LintRule",
+    "LintIssue",
+    "CourseLintInput",
+    "LintSeverity",
+    "LintLocation",
+    "makeIssue"
+   ],
+   "depends_on": [
+    "quality-core"
+   ],
+   "acceptance_tests": [
+    {
+     "file": "lib/quality/rules/interaction-rhythm.test.ts",
+     "code": "import { describe, it, expect } from 'vitest';\nimport { interactionRhythmRule } from '@/lib/quality/rules/interaction-rhythm';\nimport type { CourseLintInput } from '@/lib/quality/types';\nimport type { CourseRecord, StepRecord } from '@/lib/lesson/types';\n\nconst course: CourseRecord = {\n  id: 'c1',\n  slug: 'c',\n  slug_title: 'c',\n  slug_suffix: 'abc123',\n  title: 'T',\n  hook: 'What if the steady tick of your watch depended on how fast you move?',\n  tier: 'spark',\n  difficulty: 1,\n  status: 'draft',\n};\n\nfunction st(pos: number, type: StepRecord['type'], payload: Record<string, unknown> = { body: 'x' }): StepRecord {\n  return { id: `s${pos}`, lesson_id: 'l', position: pos, type, payload: payload as StepRecord['payload'] };\n}\n\nfunction input(...lessonSteps: StepRecord[][]): CourseLintInput {\n  return {\n    course,\n    lessons: lessonSteps.map((steps, i) => ({\n      lesson: { id: `l${i}`, course_id: 'c1', position: i, title: `L${i}` },\n      steps,\n    })),\n  };\n}\n\ndescribe('interactionRhythmRule', () => {\n  it('has the stable id', () => {\n    expect(interactionRhythmRule.id).toBe('interaction-rhythm');\n  });\n\n  it('passes a balanced lesson', () => {\n    const issues = interactionRhythmRule.check(\n      input([st(0, 'prose'), st(1, 'multiple_choice'), st(2, 'prose')]),\n    );\n    expect(issues).toEqual([]);\n  });\n\n  it('errors when a lesson has no interactive or multiple_choice step', () => {\n    const issues = interactionRhythmRule.check(input([st(0, 'prose'), st(1, 'reveal')]));\n    expect(issues).toHaveLength(1);\n    expect(issues[0].severity).toBe('error');\n    expect(issues[0].ruleId).toBe('interaction-rhythm');\n    expect(issues[0].location).toEqual({ lessonIndex: 0, stepIndex: null });\n  });\n\n  it('warns once on a run of 3 consecutive prose steps, at the run start', () => {\n    const issues = interactionRhythmRule.check(\n      input([st(0, 'prose'), st(1, 'prose'), st(2, 'prose'), st(3, 'multiple_choice')]),\n    );\n    expect(issues).toHaveLength(1);\n    expect(issues[0].severity).toBe('warn');\n    expect(issues[0].location).toEqual({ lessonIndex: 0, stepIndex: 0 });\n  });\n\n  it('emits one issue per maximal run, not per step', () => {\n    const issues = interactionRhythmRule.check(\n      input([st(0, 'prose'), st(1, 'prose'), st(2, 'prose'), st(3, 'prose'), st(4, 'multiple_choice')]),\n    );\n    expect(issues).toHaveLength(1);\n  });\n\n  it('flags two separate prose runs independently', () => {\n    const issues = interactionRhythmRule.check(\n      input([\n        st(0, 'prose'), st(1, 'prose'), st(2, 'prose'),\n        st(3, 'multiple_choice'),\n        st(4, 'prose'), st(5, 'prose'), st(6, 'prose'),\n      ]),\n    );\n    expect(issues).toHaveLength(2);\n    expect(issues.map((i) => i.location.stepIndex).sort()).toEqual([0, 4]);\n  });\n\n  it('warns when an interactive step has no prompt', () => {\n    const issues = interactionRhythmRule.check(\n      input([st(0, 'interactive', { component: 'slider-explorer' })]),\n    );\n    expect(issues).toHaveLength(1);\n    expect(issues[0].severity).toBe('warn');\n    expect(issues[0].location).toEqual({ lessonIndex: 0, stepIndex: 0 });\n  });\n\n  it('treats a blank prompt as missing', () => {\n    const issues = interactionRhythmRule.check(\n      input([st(0, 'interactive', { component: 'slider-explorer', prompt: '   ' })]),\n    );\n    expect(issues).toHaveLength(1);\n  });\n\n  it('passes an interactive step with a real prompt', () => {\n    const issues = interactionRhythmRule.check(\n      input([st(0, 'interactive', { component: 'slider-explorer', prompt: 'Drag the slider.' })]),\n    );\n    expect(issues).toEqual([]);\n  });\n\n  it('checks lessons independently with correct lesson indexes', () => {\n    const issues = interactionRhythmRule.check(\n      input([st(0, 'multiple_choice')], [st(0, 'prose'), st(1, 'reveal')]),\n    );\n    expect(issues).toHaveLength(1);\n    expect(issues[0].location).toEqual({ lessonIndex: 1, stepIndex: null });\n  });\n});\n"
+    }
+   ],
+   "est_loc": 80,
+   "status": "planned"
+  },
+  {
+   "id": "rule-earned-reveal",
+   "title": "earned-reveal rule module",
+   "spec": "Implement the 'earned-reveal' lint rule at lib/quality/rules/earned-reveal.ts for the Spark linter. Do NOT modify lib/ai/generators/card-lint.ts.\n\nImport types from '@/lib/quality/types' (already landed): LintRule = { id: string; description?: string; check(input: CourseLintInput): LintIssue[] }; CourseLintInput = { course: CourseRecord; lessons: { lesson: LessonRecord; steps: StepRecord[] }[] }; issue locations { lessonIndex: number|null; stepIndex: number|null } (0-based). Use makeIssue from '@/lib/quality/engine'. StepRecord.type is one of 'prose'|'multiple_choice'|'interactive'|'reveal'|'explain_back'|'image'.\n\nExport: export const earnedRevealRule: LintRule with id 'earned-reveal'. check(input) walks every lesson (index li) in step array order and emits (all with ruleId 'earned-reveal'):\n1. Unearned reveal: for EACH step of type 'reveal' at index i, if there is NO step at any earlier index (< i, same lesson) of type 'multiple_choice', 'interactive', or 'explain_back', emit one 'error' at {lessonIndex: li, stepIndex: i}. One earlier interaction earns all later reveals in that lesson.\n2. Ending payoff: if a lesson has at least one step and its LAST step is not of type 'reveal' or 'explain_back', emit one 'warn' at {lessonIndex: li, stepIndex: <last index>}. Lessons with zero steps emit nothing.\nPure function, no I/O.\n\nColocated vitest test lib/quality/rules/earned-reveal.test.ts. Run: npx vitest run lib/quality/rules/earned-reveal.test.ts",
+   "target_files": [
+    "lib/quality/rules/earned-reveal.ts",
+    "lib/quality/rules/earned-reveal.test.ts"
+   ],
+   "provides": [
+    {
+     "name": "earnedRevealRule",
+     "file": "lib/quality/rules/earned-reveal.ts",
+     "signature": "export const earnedRevealRule: LintRule",
+     "description": "Errors on reveal steps not preceded in-lesson by an interaction (multiple_choice/interactive/explain_back); warns when a lesson does not end on a reveal or explain_back."
+    }
+   ],
+   "requires": [
+    "LintRule",
+    "LintIssue",
+    "CourseLintInput",
+    "LintSeverity",
+    "LintLocation",
+    "makeIssue"
+   ],
+   "depends_on": [
+    "quality-core"
+   ],
+   "acceptance_tests": [
+    {
+     "file": "lib/quality/rules/earned-reveal.test.ts",
+     "code": "import { describe, it, expect } from 'vitest';\nimport { earnedRevealRule } from '@/lib/quality/rules/earned-reveal';\nimport type { CourseLintInput } from '@/lib/quality/types';\nimport type { CourseRecord, StepRecord } from '@/lib/lesson/types';\n\nconst course: CourseRecord = {\n  id: 'c1',\n  slug: 'c',\n  slug_title: 'c',\n  slug_suffix: 'abc123',\n  title: 'T',\n  hook: 'What if the steady tick of your watch depended on how fast you move?',\n  tier: 'spark',\n  difficulty: 1,\n  status: 'draft',\n};\n\nfunction st(pos: number, type: StepRecord['type'], payload: Record<string, unknown> = { body: 'x' }): StepRecord {\n  return { id: `s${pos}`, lesson_id: 'l', position: pos, type, payload: payload as StepRecord['payload'] };\n}\n\nfunction input(...lessonSteps: StepRecord[][]): CourseLintInput {\n  return {\n    course,\n    lessons: lessonSteps.map((steps, i) => ({\n      lesson: { id: `l${i}`, course_id: 'c1', position: i, title: `L${i}` },\n      steps,\n    })),\n  };\n}\n\ndescribe('earnedRevealRule', () => {\n  it('has the stable id', () => {\n    expect(earnedRevealRule.id).toBe('earned-reveal');\n  });\n\n  it('passes an earned reveal that ends the lesson', () => {\n    expect(\n      earnedRevealRule.check(input([st(0, 'prose'), st(1, 'multiple_choice'), st(2, 'reveal')])),\n    ).toEqual([]);\n  });\n\n  it('errors on an unearned reveal', () => {\n    const issues = earnedRevealRule.check(input([st(0, 'prose'), st(1, 'reveal')]));\n    expect(issues).toHaveLength(1);\n    expect(issues[0].severity).toBe('error');\n    expect(issues[0].ruleId).toBe('earned-reveal');\n    expect(issues[0].location).toEqual({ lessonIndex: 0, stepIndex: 1 });\n  });\n\n  it('accepts an interactive step as earning the reveal', () => {\n    expect(\n      earnedRevealRule.check(\n        input([st(0, 'interactive', { component: 'slider-explorer', prompt: 'p' }), st(1, 'reveal')]),\n      ),\n    ).toEqual([]);\n  });\n\n  it('accepts an explain_back step as earning the reveal', () => {\n    expect(\n      earnedRevealRule.check(input([st(0, 'explain_back', { prompt: 'Why?' }), st(1, 'reveal')])),\n    ).toEqual([]);\n  });\n\n  it('lets one earlier interaction earn all later reveals', () => {\n    expect(\n      earnedRevealRule.check(\n        input([st(0, 'multiple_choice'), st(1, 'reveal'), st(2, 'prose'), st(3, 'reveal')]),\n      ),\n    ).toEqual([]);\n  });\n\n  it('warns when a lesson does not end with a reveal or explain_back', () => {\n    const issues = earnedRevealRule.check(\n      input([st(0, 'multiple_choice'), st(1, 'reveal'), st(2, 'prose')]),\n    );\n    expect(issues).toHaveLength(1);\n    expect(issues[0].severity).toBe('warn');\n    expect(issues[0].location).toEqual({ lessonIndex: 0, stepIndex: 2 });\n  });\n\n  it('accepts a lesson ending with explain_back', () => {\n    expect(\n      earnedRevealRule.check(\n        input([st(0, 'multiple_choice'), st(1, 'reveal'), st(2, 'explain_back', { prompt: 'p' })]),\n      ),\n    ).toEqual([]);\n  });\n\n  it('flags a lone first-step reveal as unearned only', () => {\n    const issues = earnedRevealRule.check(input([st(0, 'reveal')]));\n    expect(issues).toHaveLength(1);\n    expect(issues[0].severity).toBe('error');\n    expect(issues[0].location).toEqual({ lessonIndex: 0, stepIndex: 0 });\n  });\n\n  it('emits nothing for an empty lesson', () => {\n    expect(earnedRevealRule.check(input([]))).toEqual([]);\n  });\n\n  it('uses the right lesson index for later lessons', () => {\n    const issues = earnedRevealRule.check(\n      input([st(0, 'multiple_choice'), st(1, 'reveal')], [st(0, 'prose'), st(1, 'reveal')]),\n    );\n    expect(issues).toHaveLength(1);\n    expect(issues[0].location).toEqual({ lessonIndex: 1, stepIndex: 1 });\n  });\n});\n"
+    }
+   ],
+   "est_loc": 60,
+   "status": "planned"
+  },
+  {
+   "id": "rule-accessibility-basics",
+   "title": "accessibility-basics rule module",
+   "spec": "Implement the 'accessibility-basics' lint rule at lib/quality/rules/accessibility-basics.ts for the Spark linter. Do NOT modify lib/ai/generators/card-lint.ts.\n\nImport types from '@/lib/quality/types' (already landed): LintRule = { id: string; description?: string; check(input: CourseLintInput): LintIssue[] }; CourseLintInput = { course: CourseRecord; lessons: { lesson: LessonRecord; steps: StepRecord[] }[] }; issue locations { lessonIndex: number|null; stepIndex: number|null } (0-based). Use makeIssue from '@/lib/quality/engine'. Relevant payloads (from '@/lib/lesson/types'): image = { url, alt, ... }; multiple_choice = { question, options: {id,label,correct?}[], any_acceptable? }; CourseRecord.estimated_minutes?: number | null.\n\nExport: export const accessibilityBasicsRule: LintRule with id 'accessibility-basics'. check(input) emits (all with ruleId 'accessibility-basics'):\n1. Image alt: for each step of type 'image' at index i in lesson li, let alt = String(payload.alt ?? '').trim(). If alt is empty: one 'error' at {lessonIndex: li, stepIndex: i}. Else if alt looks like a bare filename — matches /^\\S+\\.(png|jpe?g|gif|svg|webp|avif)$/i — one 'error' at that step whose message contains the word 'filename'.\n2. Multiple choice: for each step of type 'multiple_choice', let options = payload.options as an array (default []). If options.length < 2 or > 5: one 'error' at that step. Else if payload.any_acceptable is not truthy and no option has correct === true: one 'error' at that step.\n3. Estimated minutes: if course.estimated_minutes is a number (not null/undefined) and it is < 2 or > 90: one 'warn' at course level {lessonIndex: null, stepIndex: null}.\nPure function, no I/O.\n\nColocated vitest test lib/quality/rules/accessibility-basics.test.ts. Run: npx vitest run lib/quality/rules/accessibility-basics.test.ts",
+   "target_files": [
+    "lib/quality/rules/accessibility-basics.ts",
+    "lib/quality/rules/accessibility-basics.test.ts"
+   ],
+   "provides": [
+    {
+     "name": "accessibilityBasicsRule",
+     "file": "lib/quality/rules/accessibility-basics.ts",
+     "signature": "export const accessibilityBasicsRule: LintRule",
+     "description": "Errors on missing/filename alt text and malformed multiple_choice options; warns on out-of-range estimated_minutes (2-90)."
+    }
+   ],
+   "requires": [
+    "LintRule",
+    "LintIssue",
+    "CourseLintInput",
+    "LintSeverity",
+    "LintLocation",
+    "makeIssue"
+   ],
+   "depends_on": [
+    "quality-core"
+   ],
+   "acceptance_tests": [
+    {
+     "file": "lib/quality/rules/accessibility-basics.test.ts",
+     "code": "import { describe, it, expect } from 'vitest';\nimport { accessibilityBasicsRule } from '@/lib/quality/rules/accessibility-basics';\nimport type { CourseLintInput } from '@/lib/quality/types';\nimport type { CourseRecord, StepRecord } from '@/lib/lesson/types';\n\nfunction st(pos: number, type: StepRecord['type'], payload: Record<string, unknown>): StepRecord {\n  return { id: `s${pos}`, lesson_id: 'l0', position: pos, type, payload: payload as StepRecord['payload'] };\n}\n\nfunction input(steps: StepRecord[], estimated_minutes?: number | null): CourseLintInput {\n  const course: CourseRecord = {\n    id: 'c1',\n    slug: 'c',\n    slug_title: 'c',\n    slug_suffix: 'abc123',\n    title: 'T',\n    hook: 'What if the steady tick of your watch depended on how fast you move?',\n    tier: 'spark',\n    difficulty: 1,\n    status: 'draft',\n    estimated_minutes,\n  };\n  return {\n    course,\n    lessons: [\n      {\n        lesson: { id: 'l0', course_id: 'c1', position: 0, title: 'L0' },\n        steps,\n      },\n    ],\n  };\n}\n\nconst goodMc = {\n  question: 'Q?',\n  options: [\n    { id: 'a', label: 'A', correct: true },\n    { id: 'b', label: 'B' },\n  ],\n};\n\ndescribe('accessibilityBasicsRule', () => {\n  it('has the stable id', () => {\n    expect(accessibilityBasicsRule.id).toBe('accessibility-basics');\n  });\n\n  it('passes a well-formed lesson', () => {\n    const issues = accessibilityBasicsRule.check(\n      input(\n        [\n          st(0, 'image', { url: '/x.png', alt: 'A photon bouncing between two mirrors' }),\n          st(1, 'multiple_choice', goodMc),\n        ],\n        15,\n      ),\n    );\n    expect(issues).toEqual([]);\n  });\n\n  it('errors on an image with empty alt text', () => {\n    const issues = accessibilityBasicsRule.check(input([st(0, 'image', { url: '/x.png', alt: '' })]));\n    expect(issues).toHaveLength(1);\n    expect(issues[0].severity).toBe('error');\n    expect(issues[0].ruleId).toBe('accessibility-basics');\n    expect(issues[0].location).toEqual({ lessonIndex: 0, stepIndex: 0 });\n  });\n\n  it('errors on alt text that is just a filename', () => {\n    const issues = accessibilityBasicsRule.check(\n      input([st(0, 'image', { url: '/x.png', alt: 'diagram.png' })]),\n    );\n    expect(issues).toHaveLength(1);\n    expect(issues[0].severity).toBe('error');\n    expect(issues[0].message).toMatch(/filename/i);\n  });\n\n  it('errors on a multiple_choice step with a single option', () => {\n    const issues = accessibilityBasicsRule.check(\n      input([st(0, 'multiple_choice', { question: 'Q?', options: [{ id: 'a', label: 'A', correct: true }] })]),\n    );\n    expect(issues).toHaveLength(1);\n    expect(issues[0].severity).toBe('error');\n  });\n\n  it('errors on a multiple_choice step with six options', () => {\n    const options = ['a', 'b', 'c', 'd', 'e', 'f'].map((id) => ({ id, label: id, correct: id === 'a' }));\n    const issues = accessibilityBasicsRule.check(\n      input([st(0, 'multiple_choice', { question: 'Q?', options })]),\n    );\n    expect(issues).toHaveLength(1);\n  });\n\n  it('errors when no option is correct and any_acceptable is not set', () => {\n    const issues = accessibilityBasicsRule.check(\n      input([\n        st(0, 'multiple_choice', {\n          question: 'Q?',\n          options: [\n            { id: 'a', label: 'A' },\n            { id: 'b', label: 'B' },\n          ],\n        }),\n      ]),\n    );\n    expect(issues).toHaveLength(1);\n    expect(issues[0].severity).toBe('error');\n  });\n\n  it('accepts any_acceptable questions with no correct option', () => {\n    const issues = accessibilityBasicsRule.check(\n      input([\n        st(0, 'multiple_choice', {\n          question: 'Q?',\n          any_acceptable: true,\n          options: [\n            { id: 'a', label: 'A' },\n            { id: 'b', label: 'B' },\n          ],\n        }),\n      ]),\n    );\n    expect(issues).toEqual([]);\n  });\n\n  it('warns at course level when estimated_minutes is too high', () => {\n    const issues = accessibilityBasicsRule.check(input([], 120));\n    expect(issues).toHaveLength(1);\n    expect(issues[0].severity).toBe('warn');\n    expect(issues[0].location).toEqual({ lessonIndex: null, stepIndex: null });\n  });\n\n  it('warns when estimated_minutes is below 2', () => {\n    expect(accessibilityBasicsRule.check(input([], 1))).toHaveLength(1);\n  });\n\n  it('ignores unset estimated_minutes', () => {\n    expect(accessibilityBasicsRule.check(input([]))).toEqual([]);\n    expect(accessibilityBasicsRule.check(input([], null))).toEqual([]);\n  });\n});\n"
+    }
+   ],
+   "est_loc": 90,
+   "status": "planned"
+  },
+  {
+   "id": "lint-format",
+   "title": "Human-readable report formatter",
+   "spec": "Implement lib/quality/format.ts for the Spark linter: render a LintReport as human-readable text grouped by lesson with a severity summary line. Do NOT modify lib/ai/generators/card-lint.ts.\n\nImport types from '@/lib/quality/types' (already landed): LintReport = { issues: LintIssue[]; errorCount: number; warnCount: number }; LintIssue = { ruleId: string; severity: 'error'|'warn'; message: string; location: { lessonIndex: number|null; stepIndex: number|null } }; CourseLintInput = { course: CourseRecord; lessons: { lesson: LessonRecord; steps: StepRecord[] }[] }.\n\nExport: export function formatLintReport(report: LintReport, input: CourseLintInput): string. Exact output contract:\n- Group issues by location.lessonIndex. Course-level issues (lessonIndex null) come FIRST under the heading 'Course'. Then, for each lessonIndex that has issues, ascending, a heading of the exact form `Lesson ${lessonIndex + 1}: ${title}` where title is input.lessons[lessonIndex]?.lesson.title (fall back to 'Untitled' if absent). Only emit headings for groups that have issues.\n- Each issue renders as an indented line: two spaces, then `[${severity}] ${ruleId}: ${message}`, and when location.stepIndex is not null append ` (step ${stepIndex + 1})` (1-based for humans).\n- If report.issues is empty, output the line 'No issues found.' instead of any groups.\n- The LAST line of the returned string (ignoring trailing whitespace) is always the summary: `${errorCount} error(s), ${warnCount} warning(s)`.\nPure function, no I/O.\n\nColocated vitest test lib/quality/format.test.ts. Run: npx vitest run lib/quality/format.test.ts",
+   "target_files": [
+    "lib/quality/format.ts",
+    "lib/quality/format.test.ts"
+   ],
+   "provides": [
+    {
+     "name": "formatLintReport",
+     "file": "lib/quality/format.ts",
+     "signature": "export function formatLintReport(report: LintReport, input: CourseLintInput): string",
+     "description": "Renders a LintReport as text: course-level group first, per-lesson groups with titles, indented [severity] ruleId: message lines with 1-based step refs, ending in an 'N error(s), M warning(s)' summary line."
+    }
+   ],
+   "requires": [
+    "LintReport",
+    "LintIssue",
+    "CourseLintInput"
+   ],
+   "depends_on": [
+    "quality-core"
+   ],
+   "acceptance_tests": [
+    {
+     "file": "lib/quality/format.test.ts",
+     "code": "import { describe, it, expect } from 'vitest';\nimport { formatLintReport } from '@/lib/quality/format';\nimport type { CourseLintInput, LintReport } from '@/lib/quality/types';\nimport type { CourseRecord } from '@/lib/lesson/types';\n\nconst course: CourseRecord = {\n  id: 'c1',\n  slug: 'c',\n  slug_title: 'c',\n  slug_suffix: 'abc123',\n  title: 'Time Dilation',\n  hook: 'What if the steady tick of your watch depended on how fast you move?',\n  tier: 'spark',\n  difficulty: 1,\n  status: 'draft',\n};\n\nconst input: CourseLintInput = {\n  course,\n  lessons: [\n    { lesson: { id: 'l0', course_id: 'c1', position: 0, title: 'Opening' }, steps: [] },\n    { lesson: { id: 'l1', course_id: 'c1', position: 1, title: 'Payoff' }, steps: [] },\n  ],\n};\n\nconst report: LintReport = {\n  issues: [\n    {\n      ruleId: 'hook-quality',\n      severity: 'error',\n      message: 'Course hook is missing.',\n      location: { lessonIndex: null, stepIndex: null },\n    },\n    {\n      ruleId: 'interaction-rhythm',\n      severity: 'error',\n      message: 'No interaction in this lesson.',\n      location: { lessonIndex: 0, stepIndex: null },\n    },\n    {\n      ruleId: 'earned-reveal',\n      severity: 'warn',\n      message: 'Reveal is not earned.',\n      location: { lessonIndex: 1, stepIndex: 1 },\n    },\n  ],\n  errorCount: 2,\n  warnCount: 1,\n};\n\ndescribe('formatLintReport', () => {\n  it('groups issues by lesson with numbered, titled headings', () => {\n    const out = formatLintReport(report, input);\n    expect(out).toContain('Lesson 1: Opening');\n    expect(out).toContain('Lesson 2: Payoff');\n  });\n\n  it('puts course-level issues before lesson issues', () => {\n    const out = formatLintReport(report, input);\n    expect(out.indexOf('Course hook is missing.')).toBeGreaterThanOrEqual(0);\n    expect(out.indexOf('Course hook is missing.')).toBeLessThan(out.indexOf('Lesson 1: Opening'));\n  });\n\n  it('renders severity tags, rule ids, and 1-based step numbers', () => {\n    const out = formatLintReport(report, input);\n    expect(out).toContain('[error]');\n    expect(out).toContain('[warn]');\n    expect(out).toContain('hook-quality');\n    expect(out).toContain('(step 2)');\n  });\n\n  it('ends with the severity summary line', () => {\n    const out = formatLintReport(report, input);\n    expect(out.trim().endsWith('2 error(s), 1 warning(s)')).toBe(true);\n  });\n\n  it('reports a clean bill of health', () => {\n    const out = formatLintReport({ issues: [], errorCount: 0, warnCount: 0 }, input);\n    expect(out).toMatch(/no issues/i);\n    expect(out).toContain('0 error(s), 0 warning(s)');\n  });\n});\n"
+    }
+   ],
+   "est_loc": 60,
+   "status": "planned"
+  },
+  {
+   "id": "lint-cli",
+   "title": "Default rule set + lint-course CLI script",
+   "spec": "Wire the Spark linter together: a default rule registry and a CLI script. Do NOT modify lib/ai/generators/card-lint.ts.\n\nFile 1: lib/quality/rules/index.ts — export const defaultRules: LintRule[] containing, IN THIS ORDER: hookQualityRule (from '@/lib/quality/rules/hook-quality'), interactionRhythmRule (from '@/lib/quality/rules/interaction-rhythm'), earnedRevealRule (from '@/lib/quality/rules/earned-reveal'), accessibilityBasicsRule (from '@/lib/quality/rules/accessibility-basics'). Their ids are 'hook-quality', 'interaction-rhythm', 'earned-reveal', 'accessibility-basics'. LintRule comes from '@/lib/quality/types'.\n\nFile 2: scripts/lint-course.ts — a CLI run with tsx (usage: npx tsx scripts/lint-course.ts path/to/course.json). The JSON file has the shape { course: CourseRecord, lessons: [{ lesson: LessonRecord, steps: StepRecord[] }] } — i.e. it parses directly into CourseLintInput ('@/lib/quality/types'). Implement and export:\n  export async function runLintCli(args: string[], log: (line: string) => void = console.log): Promise<number>\nBehavior:\n- args[0] is the course JSON path. If missing: log a usage line containing the word 'Usage' and return 2.\n- Read the file with node:fs/promises and JSON.parse it. On read failure or invalid JSON: log the error message and return 2. Also return 2 if the parsed value is not an object with a 'course' object and a 'lessons' array.\n- Run runCourseLint(input, defaultRules) ('@/lib/quality/engine'), log formatLintReport(report, input) ('@/lib/quality/format'), and return 1 if report.errorCount > 0, else 0.\nAt the bottom of the script, execute only when run directly (NOT when imported by vitest): compare import.meta.url against pathToFileURL(process.argv[1] ?? '').href (from 'node:url'); when equal, call runLintCli(process.argv.slice(2)).then((code) => process.exit(code)). The repo's tsconfig is module 'esnext', so import.meta is available; tsx handles execution.\nNo Supabase, no network, no Next.js runtime.\n\nColocated vitest test scripts/lint-course.test.ts (writes fixtures to os.tmpdir and calls the exported runLintCli — no subprocess needed). Run: npx vitest run scripts/lint-course.test.ts",
+   "target_files": [
+    "lib/quality/rules/index.ts",
+    "scripts/lint-course.ts",
+    "scripts/lint-course.test.ts"
+   ],
+   "provides": [
+    {
+     "name": "defaultRules",
+     "file": "lib/quality/rules/index.ts",
+     "signature": "export const defaultRules: LintRule[]",
+     "description": "The four built-in Spark lint rules in canonical order: hook-quality, interaction-rhythm, earned-reveal, accessibility-basics."
+    },
+    {
+     "name": "runLintCli",
+     "file": "scripts/lint-course.ts",
+     "signature": "export async function runLintCli(args: string[], log?: (line: string) => void): Promise<number>",
+     "description": "Loads a {course, lessons:[{lesson, steps}]} JSON file, prints the formatted lint report, returns 0 (clean), 1 (error-severity issues), or 2 (usage/IO/parse failure). The script calls it and process.exits with the code when run directly via tsx."
+    }
+   ],
+   "requires": [
+    "runCourseLint",
+    "formatLintReport",
+    "hookQualityRule",
+    "interactionRhythmRule",
+    "earnedRevealRule",
+    "accessibilityBasicsRule",
+    "LintRule",
+    "CourseLintInput"
+   ],
+   "depends_on": [
+    "quality-core",
+    "lint-format",
+    "rule-hook-quality",
+    "rule-interaction-rhythm",
+    "rule-earned-reveal",
+    "rule-accessibility-basics"
+   ],
+   "acceptance_tests": [
+    {
+     "file": "scripts/lint-course.test.ts",
+     "code": "import { describe, it, expect } from 'vitest';\nimport { mkdtempSync, writeFileSync } from 'node:fs';\nimport { tmpdir } from 'node:os';\nimport { join } from 'node:path';\nimport { runLintCli } from '@/scripts/lint-course';\nimport { defaultRules } from '@/lib/quality/rules';\n\nconst CLEAN = {\n  course: {\n    id: 'c1',\n    slug: 't',\n    slug_title: 't',\n    slug_suffix: 'abc123',\n    title: 'Clean',\n    hook: 'What if the steady tick of your watch depended on how fast you move?',\n    tier: 'spark',\n    difficulty: 1,\n    status: 'draft',\n    estimated_minutes: 10,\n  },\n  lessons: [\n    {\n      lesson: { id: 'l1', course_id: 'c1', position: 0, title: 'Only lesson' },\n      steps: [\n        { id: 's1', lesson_id: 'l1', position: 0, type: 'prose', payload: { body: 'Short intro.' } },\n        {\n          id: 's2',\n          lesson_id: 'l1',\n          position: 1,\n          type: 'multiple_choice',\n          payload: {\n            question: 'Ready?',\n            options: [\n              { id: 'a', label: 'Yes', correct: true },\n              { id: 'b', label: 'No' },\n            ],\n          },\n        },\n        { id: 's3', lesson_id: 'l1', position: 2, type: 'reveal', payload: { body: 'The payoff.' } },\n      ],\n    },\n  ],\n};\n\nconst BROKEN = {\n  course: { ...CLEAN.course, hook: '' },\n  lessons: [\n    {\n      lesson: { id: 'l1', course_id: 'c1', position: 0, title: 'Bad lesson' },\n      steps: [\n        { id: 's1', lesson_id: 'l1', position: 0, type: 'prose', payload: { body: 'Intro.' } },\n        { id: 's2', lesson_id: 'l1', position: 1, type: 'reveal', payload: { body: 'Unearned.' } },\n      ],\n    },\n  ],\n};\n\nfunction writeFixture(name: string, data: unknown): string {\n  const dir = mkdtempSync(join(tmpdir(), 'lint-'));\n  const file = join(dir, name);\n  writeFileSync(file, JSON.stringify(data));\n  return file;\n}\n\nasync function run(args: string[]): Promise<{ code: number; out: string }> {\n  const lines: string[] = [];\n  const code = await runLintCli(args, (l) => lines.push(String(l)));\n  return { code, out: lines.join('\\n') };\n}\n\ndescribe('defaultRules', () => {\n  it('exposes the four rules in canonical order', () => {\n    expect(defaultRules.map((r) => r.id)).toEqual([\n      'hook-quality',\n      'interaction-rhythm',\n      'earned-reveal',\n      'accessibility-basics',\n    ]);\n  });\n});\n\ndescribe('runLintCli', () => {\n  it('exits 0 and prints a clean report for a clean course', async () => {\n    const { code, out } = await run([writeFixture('clean.json', CLEAN)]);\n    expect(code).toBe(0);\n    expect(out).toContain('0 error(s), 0 warning(s)');\n  });\n\n  it('exits 1 when error-severity issues exist', async () => {\n    const { code, out } = await run([writeFixture('broken.json', BROKEN)]);\n    expect(code).toBe(1);\n    expect(out).toContain('[error]');\n  });\n\n  it('exits 2 with usage output when no path is given', async () => {\n    const { code, out } = await run([]);\n    expect(code).toBe(2);\n    expect(out.toLowerCase()).toContain('usage');\n  });\n\n  it('exits 2 for a missing file', async () => {\n    const { code } = await run(['/nonexistent/nope.json']);\n    expect(code).toBe(2);\n  });\n\n  it('exits 2 for invalid JSON', async () => {\n    const dir = mkdtempSync(join(tmpdir(), 'lint-'));\n    const file = join(dir, 'bad.json');\n    writeFileSync(file, '{ not json');\n    const { code } = await run([file]);\n    expect(code).toBe(2);\n  });\n\n  it('exits 2 when the JSON is not course-shaped', async () => {\n    const { code } = await run([writeFixture('shape.json', { nope: true })]);\n    expect(code).toBe(2);\n  });\n});\n"
+    }
+   ],
+   "est_loc": 110,
+   "status": "planned"
+  }
+ ],
+ "integration_tests": [
+  {
+   "file": "lib/quality/lint-integration.test.ts",
+   "code": "import { describe, it, expect } from 'vitest';\nimport { mkdtempSync, writeFileSync } from 'node:fs';\nimport { tmpdir } from 'node:os';\nimport { join } from 'node:path';\nimport { runCourseLint } from '@/lib/quality/engine';\nimport { defaultRules } from '@/lib/quality/rules';\nimport { formatLintReport } from '@/lib/quality/format';\nimport { runLintCli } from '@/scripts/lint-course';\nimport type { CourseLintInput } from '@/lib/quality/types';\nimport type { StepRecord } from '@/lib/lesson/types';\n\nconst badSteps = [\n  { id: 's0', lesson_id: 'l0', position: 0, type: 'prose', payload: { body: 'One.' } },\n  { id: 's1', lesson_id: 'l0', position: 1, type: 'prose', payload: { body: 'Two.' } },\n  { id: 's2', lesson_id: 'l0', position: 2, type: 'prose', payload: { body: 'Three.' } },\n  { id: 's3', lesson_id: 'l0', position: 3, type: 'image', payload: { url: '/d.png', alt: 'diagram.png' } },\n  { id: 's4', lesson_id: 'l0', position: 4, type: 'reveal', payload: { body: 'Surprise.' } },\n] as StepRecord[];\n\nconst BAD: CourseLintInput = {\n  course: {\n    id: 'c1',\n    slug: 'c',\n    slug_title: 'c',\n    slug_suffix: 'abc123',\n    title: 'Messy',\n    hook: '',\n    tier: 'spark',\n    difficulty: 1,\n    status: 'draft',\n    estimated_minutes: 200,\n  },\n  lessons: [\n    {\n      lesson: { id: 'l0', course_id: 'c1', position: 0, title: 'Opening' },\n      steps: badSteps,\n    },\n  ],\n};\n\nconst CLEAN = {\n  course: {\n    id: 'c2',\n    slug: 't',\n    slug_title: 't',\n    slug_suffix: 'def456',\n    title: 'Clean',\n    hook: 'What if the steady tick of your watch depended on how fast you move?',\n    tier: 'spark',\n    difficulty: 1,\n    status: 'draft',\n    estimated_minutes: 10,\n  },\n  lessons: [\n    {\n      lesson: { id: 'l1', course_id: 'c2', position: 0, title: 'Only lesson' },\n      steps: [\n        { id: 's1', lesson_id: 'l1', position: 0, type: 'prose', payload: { body: 'Short intro.' } },\n        {\n          id: 's2',\n          lesson_id: 'l1',\n          position: 1,\n          type: 'multiple_choice',\n          payload: {\n            question: 'Ready?',\n            options: [\n              { id: 'a', label: 'Yes', correct: true },\n              { id: 'b', label: 'No' },\n            ],\n          },\n        },\n        { id: 's3', lesson_id: 'l1', position: 2, type: 'reveal', payload: { body: 'The payoff.' } },\n      ],\n    },\n  ],\n};\n\nfunction writeFixture(name: string, data: unknown): string {\n  const dir = mkdtempSync(join(tmpdir(), 'lint-int-'));\n  const file = join(dir, name);\n  writeFileSync(file, JSON.stringify(data));\n  return file;\n}\n\ndescribe('Spark linter end-to-end', () => {\n  it('finds violations from all four default rules on a messy course', () => {\n    const report = runCourseLint(BAD, defaultRules);\n    const ruleIds = new Set(report.issues.map((i) => i.ruleId));\n    expect(ruleIds).toEqual(\n      new Set(['hook-quality', 'interaction-rhythm', 'earned-reveal', 'accessibility-basics']),\n    );\n    expect(report.errorCount).toBe(4);\n    expect(report.warnCount).toBe(2);\n  });\n\n  it('formats the aggregated report with lesson grouping and summary', () => {\n    const report = runCourseLint(BAD, defaultRules);\n    const out = formatLintReport(report, BAD);\n    expect(out).toContain('Lesson 1: Opening');\n    expect(out).toContain('[error]');\n    expect(out).toContain('4 error(s), 2 warning(s)');\n  });\n\n  it('produces a fully clean report for a well-formed course', () => {\n    const report = runCourseLint(CLEAN as unknown as CourseLintInput, defaultRules);\n    expect(report.issues).toEqual([]);\n    expect(report.errorCount).toBe(0);\n    expect(report.warnCount).toBe(0);\n  });\n\n  it('CLI exits 1 on the messy course file and 0 on the clean one', async () => {\n    const lines: string[] = [];\n    const badCode = await runLintCli([writeFixture('bad.json', BAD)], (l) => lines.push(String(l)));\n    expect(badCode).toBe(1);\n    expect(lines.join('\\n')).toContain('[error]');\n\n    const cleanLines: string[] = [];\n    const cleanCode = await runLintCli([writeFixture('clean.json', CLEAN)], (l) => cleanLines.push(String(l)));\n    expect(cleanCode).toBe(0);\n    expect(cleanLines.join('\\n')).toContain('0 error(s), 0 warning(s)');\n  });\n});\n"
+  }
+ ]
+}

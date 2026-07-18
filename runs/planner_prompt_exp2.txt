@@ -1,0 +1,588 @@
+You are the planning module of a build-orchestration system for the
+repo at /home/claude/inkling (a Next.js 16 + TypeScript app; details below).
+
+GOAL:
+Learners often abandon courses partway. Add a "continue where you
+left off" experience: when a signed-in learner comes back, surface the course
+they were most recently working through, with a resume link that takes them
+to the right lesson and some kind of progress indicator. Make it feel native
+to the existing codebase.
+
+REPO DIGEST:
+### FILE TREE (depth<=3, key dirs)
+  .dockerignore
+  .env
+  .env.example
+  .gitignore
+  .gitlab-ci.yml
+  AGENTS.md
+  CLAUDE.md
+  Dockerfile
+  Dockerfile.dev
+  README.md
+  docker-compose.dev.yml
+  docker-compose.main.yml
+  docker-compose.prod.yml
+  docker-compose.yml
+  eslint.config.mjs
+  instrumentation-client.ts
+  instrumentation.ts
+  next-env.d.ts
+  next.config.mjs
+  package-lock.json
+  package.json
+  postcss.config.mjs
+  proxy.ts
+  sentry.edge.config.ts
+  sentry.server.config.ts
+  tailwind.config.ts
+  tsconfig.json
+  vercel.json
+  vitest.config.ts
+  vitest.server-only.ts
+  vitest.setup.ts
+  app/
+    globals.css
+    layout.tsx
+    page.tsx
+    (auth)/
+      layout.tsx
+      forgot-password/
+        actions.test.ts
+        actions.ts
+        page.tsx
+      login/
+        actions.ts
+        page.tsx
+      reset-password/
+        actions.test.ts
+        actions.ts
+        page.tsx
+      signup/
+        actions.test.ts
+        actions.ts
+        page.tsx
+      sso/
+        actions.ts
+    account/
+      billing/
+        page.tsx
+    admin/
+      layout.tsx
+      page.tsx
+      analytics/
+        page.tsx
+      courses/
+        actions.ts
+        page.tsx
+      debug-error/
+        page.tsx
+      lab/
+        page.tsx
+      lessons/
+        actions.ts
+      queue/
+      telemetry/
+        page.tsx
+      topics/
+        actions.ts
+        page.tsx
+    api/
+      admin/
+      ai/
+      ask/
+        route.ts
+      billing/
+      estimate/
+        route.ts
+      explain-back/
+        route.ts
+    auth/
+      callback/
+        route.ts
+      login/
+        route.ts
+    catalog/
+      page.tsx
+    home/
+      page.tsx
+    library/
+      page.tsx
+    my-courses/
+      page.tsx
+      [id]/
+        actions.ts
+        page.tsx
+      new/
+        page.tsx
+    my-learning/
+      page.tsx
+    onboarding/
+      actions.ts
+      page.tsx
+    pricing/
+      page.tsx
+    s/
+      [token]/
+        page.tsx
+    spark/
+      [slug]/
+        opengraph-image.tsx
+        page.tsx
+        share-action.ts
+    topics/
+      actions.ts
+      page.tsx
+  components/
+    form-message.tsx
+    logout-button.tsx
+    markdown.test.tsx
+    markdown.tsx
+    prose-markdown.test.tsx
+    prose-markdown.tsx
+    share-button.tsx
+    site-header.tsx
+    sso-buttons.tsx
+    submit-button.tsx
+    admin/
+      bulk-publish-table.tsx
+      course-editor.tsx
+      judge-course-button.tsx
+      lab-generation-form.tsx
+      lab-judge-button.tsx
+      moderation-checklist.tsx
+      step-editor.test.tsx
+      step-editor.tsx
+    billing/
+      checkout-button.tsx
+      portal-button.tsx
+    creator/
+      api-error.test.tsx
+      api-error.tsx
+      delete-course-button.test.tsx
+      delete-course-button.tsx
+      generation-progress.tsx
+      generator-form.test.tsx
+      generator-form.tsx
+      image-upload.tsx
+      judge-button.test.tsx
+      judge-button.tsx
+      playground-client.integration.test.tsx
+      playground-client.test.tsx
+      playground-client.tsx
+      sandbox-code-editor.tsx
+      share-link-box.tsx
+    lesson/
+      ask-panel.tsx
+      player.test.tsx
+      player.tsx
+      step-view.test.tsx
+      step-view.tsx
+      interactives/
+        branching-scenario.test.tsx
+        branching-scenario.tsx
+        card-classify.test.tsx
+        card-classify.tsx
+        estimate-reveal.test.tsx
+        estimate-reveal.tsx
+        function-plotter.test.tsx
+        function-plotter.tsx
+        html-sandbox.test.tsx
+        html-sandbox.tsx
+        light-clock.tsx
+        match-pairs.test.tsx
+        match-pairs.tsx
+        perspective-toggle.tsx
+        registry.tsx
+        sandbox-doc.test.ts
+        sandbox-doc.ts
+        scrollytelling.test.tsx
+        scrollytelling.tsx
+        sequence-sort.test.tsx
+        sequence-sort.tsx
+        slider-explorer.tsx
+        timeline-scrubber.test.tsx
+        timeline-scrubber.tsx
+      steps/
+        explain-back.test.tsx
+        explain-back.tsx
+        image.test.tsx
+        image.tsx
+        interactive.tsx
+        multiple-choice.tsx
+        prose-reveal.test.tsx
+        prose.tsx
+        reveal.tsx
+    topics/
+      topic-row.tsx
+  lib/
+    env.ts
+    sso-providers.ts
+    utils.ts
+    ai/
+      agent-resolve.test.ts
+      agent-resolve.ts
+      agent.ts
+      diff.test.ts
+      diff.ts
+      exemplars.test.ts
+      exemplars.ts
+      judge-core.ts
+      judge.ts
+      playground.test.ts
+      playground.ts
+      prompt.ts
+      repair.test.ts
+      repair.ts
+      revise.test.ts
+      revise.ts
+      sandbox-validate.test.ts
+      sandbox-validate.ts
+      spark-principles.test.ts
+      spark-principles.ts
+      ssrf.test.ts
+      ssrf.ts
+      stream.test.ts
+      stream.ts
+      task-config.test.ts
+      task-config.ts
+      generators/
+        card-lint.test.ts
+        card-lint.ts
+        course.test.ts
+        course.ts
+        flavors.test.ts
+        flavors.ts
+        outline-jobs.ts
+        outline.test.ts
+        outline.ts
+        run-generation.ts
+    auth/
+      common-passwords.test.ts
+      common-passwords.ts
+      guard.test.ts
+      guard.ts
+      reset-rate-limit.test.ts
+      reset-rate-limit.ts
+      signup-rate-limit.test.ts
+      signup-rate-limit.ts
+    billing/
+      access.ts
+      stripe.ts
+    course-editor/
+      dsl-language.test.ts
+      dsl-language.ts
+      dsl.test.ts
+      dsl.ts
+    lesson/
+      estimate-stats.test.ts
+      estimate-stats.ts
+      expr.test.ts
+      expr.ts
+      payload-schema.test.ts
+      payload-schema.ts
+      types.ts
+    validations/
+      password.test.ts
+      password.ts
+  scripts/
+    eval-benchmark.ts
+    eval-raw-courses.ts
+    iterate-prompt.ts
+    local-agent-claude-code.mjs
+    run-pipeline.ts
+    seed-raw-courses.ts
+    seed.ts
+    test-slug.ts
+    validate-courses.ts
+    write-scores.ts
+
+### EXPORTED SYMBOLS in lib/ (file :: export)
+lib/env.ts :: const env
+lib/sso-providers.ts :: const SSO_PROVIDERS
+lib/sso-providers.ts :: const ALLOWED_PROVIDERS
+lib/utils.ts :: function cn
+lib/ai/agent-resolve.ts :: function resolveAgentConfig
+lib/ai/agent.ts :: type AgentMessage
+lib/ai/agent.ts :: type AgentRequest
+lib/ai/agent.ts :: type AgentResponse
+lib/ai/agent.ts :: type AnthropicServerConfig
+lib/ai/agent.ts :: type DeepSeekServerConfig
+lib/ai/agent.ts :: type QwenServerConfig
+lib/ai/agent.ts :: type OpenAICompatConfig
+lib/ai/agent.ts :: type ServerProvider
+lib/ai/agent.ts :: type AgentConfig
+lib/ai/agent.ts :: const DEFAULT_AGENT_CONFIG
+lib/ai/agent.ts :: function isAgentConfig
+lib/ai/agent.ts :: function isProviderAvailable
+lib/ai/agent.ts :: function callAgentWithFallback
+lib/ai/agent.ts :: function callAgent
+lib/ai/agent.ts :: type AgentStreamEvent
+lib/ai/diff.ts :: type FieldStatus
+lib/ai/diff.ts :: type FieldDiff
+lib/ai/diff.ts :: function diffPayload
+lib/ai/diff.ts :: function changedFields
+lib/ai/exemplars.ts :: const EXEMPLAR_DIR
+lib/ai/exemplars.ts :: type Exemplar
+lib/ai/exemplars.ts :: function distillCourse
+lib/ai/exemplars.ts :: function buildExemplarAnchor
+lib/ai/exemplars.ts :: function pickExemplar
+lib/ai/exemplars.ts :: function loadExemplars
+lib/ai/exemplars.ts :: function exemplarAnchorFor
+lib/ai/judge-core.ts :: type JudgeResult
+lib/ai/judge-core.ts :: type JudgeInput
+lib/ai/judge-core.ts :: function runJudge
+lib/ai/playground.ts :: type EditBlock
+lib/ai/playground.ts :: type EditOp
+lib/ai/playground.ts :: function parseEditOp
+lib/ai/playground.ts :: function buildPlaygroundSystemPrompt
+lib/ai/playground.ts :: function buildLessonContextBlock
+lib/ai/playground.ts :: function extractEditBlocksDetailed
+lib/ai/playground.ts :: function extractEditBlocks
+lib/ai/playground.ts :: function extractEditOpsDetailed
+lib/ai/prompt.ts :: function buildSystemPrompt
+lib/ai/prompt.ts :: function buildContextBlock
+lib/ai/repair.ts :: type AgentCall
+lib/ai/repair.ts :: type ValidatedResult
+lib/ai/repair.ts :: function generateValidatedJson
+lib/ai/repair.ts :: type GenerateResult
+lib/ai/repair.ts :: function generateValidatedCourse
+lib/ai/revise.ts :: const REVISE_DEFAULTS
+lib/ai/revise.ts :: function needsRevision
+lib/ai/revise.ts :: function buildRevisePrompt
+lib/ai/revise.ts :: function reviseCourse
+lib/ai/revise.ts :: type JudgeFn
+lib/ai/revise.ts :: type ReviseFn
+lib/ai/revise.ts :: type AutoReviseResult
+lib/ai/revise.ts :: function autoReviseCourse
+lib/ai/revise.ts :: function makeReviseFn
+lib/ai/sandbox-validate.ts :: type SandboxFinding
+lib/ai/sandbox-validate.ts :: function validateSandboxJs
+lib/ai/sandbox-validate.ts :: function lintSandboxParts
+lib/ai/sandbox-validate.ts :: type SandboxStepFinding
+lib/ai/sandbox-validate.ts :: function validateCourseSandboxes
+lib/ai/spark-principles.ts :: const SPARK_COMPONENT_NAMES
+lib/ai/spark-principles.ts :: type SparkComponent
+lib/ai/spark-principles.ts :: const SPARK_COMPONENTS
+lib/ai/spark-principles.ts :: const SPARK_PRINCIPLES
+lib/ai/spark-principles.ts :: type SparkPrincipleKey
+lib/ai/ssrf.ts :: class UnsafeAgentUrlError
+lib/ai/ssrf.ts :: function isUnsafeAgentUrlError
+lib/ai/ssrf.ts :: type ResolveFn
+lib/ai/ssrf.ts :: function localAgentsAllowed
+lib/ai/ssrf.ts :: function parseAgentUrl
+lib/ai/ssrf.ts :: function assertSafeAgentUrl
+lib/ai/stream.ts :: function anthropicDelta
+lib/ai/stream.ts :: function openAIDelta
+lib/ai/task-config.ts :: type AgentTask
+lib/ai/task-config.ts :: const AGENT_TASKS
+lib/ai/task-config.ts :: const BUILTIN_DEFAULT_AGENT
+lib/ai/task-config.ts :: function getTaskAgentConfig
+lib/ai/generators/card-lint.ts :: function lintLessonCards
+lib/ai/generators/card-lint.ts :: function lintCourseCards
+lib/ai/generators/course.ts :: const LessonSchema
+lib/ai/generators/course.ts :: const GeneratedCourseSchema
+lib/ai/generators/course.ts :: type GeneratedCourse
+lib/ai/generators/course.ts :: type GeneratorInput
+lib/ai/generators/course.ts :: const GENERATOR_PROMPT_DIR
+lib/ai/generators/course.ts :: const GENERATOR_PROMPT_PATH
+lib/ai/generators/course.ts :: function loadFlavorEmphasis
+lib/ai/generators/course.ts :: function listPromptFiles
+lib/ai/generators/course.ts :: function buildGeneratorSystemPrompt
+lib/ai/generators/course.ts :: function buildGeneratorUserPrompt
+lib/ai/generators/course.ts :: function fillGeneratorPrompt
+lib/ai/generators/course.ts :: function extractJsonObject
+lib/ai/generators/flavors.ts :: type FlavorId
+lib/ai/generators/flavors.ts :: type FlavorMeta
+lib/ai/generators/flavors.ts :: const DEFAULT_FLAVOR
+lib/ai/generators/flavors.ts :: const FLAVORS
+lib/ai/generators/flavors.ts :: const FLAVOR_EMPHASIS_FILE
+lib/ai/generators/flavors.ts :: function isFlavorId
+lib/ai/generators/flavors.ts :: function toFlavorId
+lib/ai/generators/flavors.ts :: function listFlavors
+lib/ai/generators/flavors.ts :: function withFlavorEmphasis
+lib/ai/generators/outline-jobs.ts :: type OutlineJobInput
+lib/ai/generators/outline-jobs.ts :: function createOutlineJob
+lib/ai/generators/outline-jobs.ts :: function setOutlineJobResult
+lib/ai/generators/outline-jobs.ts :: function setOutlineJobError
+lib/ai/generators/outline.ts :: const OutlineLessonSchema
+lib/ai/generators/outline.ts :: const OutlineSchema
+lib/ai/generators/outline.ts :: type Outline
+lib/ai/generators/outline.ts :: type OutlineLesson
+lib/ai/generators/outline.ts :: function buildOutlineSystemPrompt
+lib/ai/generators/outline.ts :: function buildOutlinePrompt
+lib/ai/generators/outline.ts :: const GeneratedLessonSchema
+lib/ai/generators/outline.ts :: type GeneratedLesson
+lib/ai/generators/outline.ts :: function buildLessonSystemPrompt
+lib/ai/generators/outline.ts :: function buildLessonPrompt
+lib/ai/generators/run-generation.ts :: function runOutlineGeneration
+lib/auth/common-passwords.ts :: function isCommonPassword
+lib/auth/guard.ts :: function requireUser
+lib/auth/guard.ts :: function requireAdmin
+lib/auth/guard.ts :: function requireStaff
+lib/auth/guard.ts :: function userMayEditContent
+lib/auth/guard.ts :: function requireCourseOwner
+lib/auth/guard.ts :: function requireLessonOwner
+lib/auth/reset-rate-limit.ts :: function checkResetRateLimit
+lib/auth/reset-rate-limit.ts :: function recordResetAttempt
+lib/auth/signup-rate-limit.ts :: function checkSignupRateLimit
+lib/auth/signup-rate-limit.ts :: function recordSignupAttempt
+lib/supabase/client.ts :: function createClient
+lib/supabase/middleware.ts :: function updateSession
+lib/supabase/server.ts :: function createClient
+lib/supabase/server.ts :: function createServiceRoleClient
+lib/supabase/types.ts :: type Json
+lib/supabase/types.ts :: interface Database
+lib/content/catalog.ts :: type CatalogRow
+lib/content/catalog.ts :: type CatalogSource
+lib/content/catalog.ts :: type CatalogFilters
+lib/content/catalog.ts :: function loadCatalog
+lib/content/catalog.ts :: function uniqueSubjects
+lib/content/course-structure.ts :: type StructureFinding
+lib/content/course-structure.ts :: function checkCourseStructure
+lib/content/courses.ts :: function findCourseBySuffix
+lib/content/courses.ts :: function canonicalUrlFor
+lib/content/courses.ts :: type SlugResolution
+lib/content/courses.ts :: function resolvePublicSlug
+lib/content/courses.ts :: function resolveUnlistedSlug
+lib/content/courses.ts :: function findCourseByLegacySlug
+lib/content/courses.ts :: function checkUnlistedAccess
+lib/content/dashboard.ts :: type DashboardSnapshot
+lib/content/dashboard.ts :: function loadDashboard
+lib/content/dashboard.ts :: function countConsecutiveDays
+lib/content/loader.ts :: function loadUnlistedByToken
+lib/content/loader.ts :: function loadUnlistedBySuffix
+lib/content/loader.ts :: function loadPlayableBySuffix
+lib/content/loader.ts :: function loadCourseBySuffix
+lib/content/loader.ts :: type LoadedCourse
+lib/content/loader.ts :: function loadCourseBySlug
+lib/content/loader.ts :: function loadLessonBySuffix
+lib/content/loader.ts :: function loadLesson
+lib/content/loader.ts :: function adminSeedTimeDilation
+lib/content/normalize-escapes.ts :: function decodeUnicodeEscapes
+lib/content/persist.ts :: type GenerationMetadata
+lib/content/persist.ts :: function persistGeneratedCourse
+lib/content/persist.ts :: function createCourseShell
+lib/content/persist.ts :: function persistLessonToCourse
+lib/content/persist.ts :: function setGenerationStatus
+lib/content/persist.ts :: function countCourseLessons
+lib/content/review-flags.ts :: type ReviewFlags
+lib/content/review-flags.ts :: const ANIMATED_COMPONENTS
+lib/content/review-flags.ts :: const emptyFlags
+lib/content/review-flags.ts :: function mergeFlags
+lib/content/review-flags.ts :: function flagsForComponent
+lib/content/slug.ts :: const RESERVED_SLUG_TITLES
+lib/content/slug.ts :: function generateSlugSuffix
+lib/content/slug.ts :: function slugTitleFromTitle
+lib/content/slug.ts :: function isValidSlugSuffix
+lib/content/slug.ts :: function isValidSlugTitle
+lib/content/slug.ts :: function composeSlug
+lib/content/slug.ts :: function parseSlug
+lib/content/subject-theme.ts :: type SubjectTheme
+lib/content/subject-theme.ts :: function getSubjectTheme
+lib/content/telemetry.ts :: type UsageEventRow
+lib/content/telemetry.ts :: type TelemetryRow
+lib/content/telemetry.ts :: function aggregateTelemetry
+lib/content/time-dilation.ts :: type SeedLesson
+lib/content/time-dilation.ts :: type SeedCourse
+lib/content/time-dilation.ts :: const TIME_DILATION
+lib/validations/password.ts :: const passwordSchema
+lib/validations/password.ts :: const resetPasswordSchema
+lib/validations/password.ts :: const PASSWORD_REQUIREMENTS
+lib/billing/access.ts :: type Tier
+lib/billing/access.ts :: type UsageKind
+lib/billing/access.ts :: type AccessDecision
+lib/billing/access.ts :: function getTier
+lib/billing/access.ts :: function isAdmin
+lib/billing/access.ts :: function isStaff
+lib/billing/access.ts :: function checkQuota
+lib/billing/access.ts :: function recordUsage
+lib/billing/access.ts :: function getUsageSnapshot
+lib/billing/stripe.ts :: function getStripe
+lib/billing/stripe.ts :: type CheckoutPlan
+lib/billing/stripe.ts :: function priceIdFor
+lib/billing/stripe.ts :: function appUrl
+lib/course-editor/dsl-language.ts :: const INTERACTIVE_COMPONENTS
+lib/course-editor/dsl-language.ts :: const FRONTMATTER_KEYS
+lib/course-editor/dsl-language.ts :: type DslCompletion
+lib/course-editor/dsl-language.ts :: type DslCompletionPlan
+lib/course-editor/dsl-language.ts :: function dslCompletionPlan
+lib/course-editor/dsl-language.ts :: function isInFrontmatter
+lib/course-editor/dsl-language.ts :: const dslHighlightStyle
+lib/course-editor/dsl-language.ts :: function dslLanguageSupport
+lib/course-editor/dsl-language.ts :: function dslExtensions
+lib/course-editor/dsl.ts :: function parseCourseDSL
+lib/course-editor/dsl.ts :: type DslStepLoc
+lib/course-editor/dsl.ts :: type DslLessonLoc
+lib/course-editor/dsl.ts :: function buildDslSourceMap
+lib/course-editor/dsl.ts :: function serializeCourse
+lib/lesson/estimate-stats.ts :: function bucketize
+lib/lesson/estimate-stats.ts :: function percentileOf
+lib/lesson/estimate-stats.ts :: function median
+lib/lesson/estimate-stats.ts :: function summarizeGuesses
+lib/lesson/expr.ts :: class ExpressionError
+lib/lesson/expr.ts :: type CompiledExpression
+lib/lesson/expr.ts :: function compileExpression
+lib/lesson/payload-schema.ts :: function validateStepPayload
+lib/lesson/types.ts :: type ProsePayload
+lib/lesson/types.ts :: type MultipleChoiceOption
+lib/lesson/types.ts :: type MultipleChoicePayload
+lib/lesson/types.ts :: type InteractivePayload
+lib/lesson/types.ts :: type RevealPayload
+lib/lesson/types.ts :: type ExplainBackPayload
+lib/lesson/types.ts :: type ImagePayload
+lib/lesson/types.ts :: type StepPayload
+lib/lesson/types.ts :: type StepRecord
+lib/lesson/types.ts :: type LessonRecord
+lib/lesson/types.ts :: type CourseVisibility
+lib/lesson/types.ts :: type CourseRecord
+lib/lesson/types.ts :: type ProgressRecord
+lib/lesson/types.ts :: function isStepPayload
+
+You may Read files under /home/claude/inkling to ground your plan. Do NOT write
+or modify any files.
+
+Decompose the goal into a dependency-ordered DAG of independently implementable,
+independently testable tasks for solver agents that will each see ONLY their own
+node. TypeScript flavor of the schema: signatures are full TS export signatures,
+e.g. "export function f(x: T): R" or complete type definitions
+"export type X = { ... }" (types/interfaces must be given as their COMPLETE
+definition in `signature`). Acceptance tests are vitest files (imports via the
+'@/' alias), colocated *.test.ts(x). IMPORTANT: acceptance tests must fail
+against stubs that throw NotImplementedError, and pass once the node is
+implemented. Interface names in `provides`/`requires` are the exported symbol
+names.
+
+Return ONLY a JSON object with this shape (no prose, no markdown fence):
+{
+  "goal": str,
+  "repo": str,
+  "nodes": [
+    {
+      "id": "kebab-or-snake-id",
+      "title": str,
+      "spec": "self-contained instructions for a solver agent that will see ONLY this node",
+      "target_files": ["repo/relative/paths this node may create or modify"],
+      "provides": [{"name": "Symbol.or.function", "file": "where/it/lives.py",
+                     "signature": "def full_typed_signature(...) -> T", "description": str}],
+      "requires": ["interface names from OTHER nodes' provides"],
+      "depends_on": ["node-ids that must land first"],
+      "acceptance_tests": [{"file": "tests/test_x.py", "code": "complete runnable pytest file"}],
+      "est_loc": int
+    }
+  ],
+  "integration_tests": [{"file": "tests/test_integration_x.py", "code": "..."}]
+}
+
+Hard rules:
+- Acceptance tests must FAIL via NotImplementedError/AssertionError against
+  unimplemented stubs of the declared interfaces, and PASS once the node is
+  correctly implemented. They may only import the node's own provides plus
+  its declared requires.
+- Two nodes may not modify the same file unless dependency-ordered.
+- Every `requires` must be provided by a node reachable through depends_on.
+- Keep nodes 30-400 estimated LOC. Split anything bigger.
+- integration_tests exercise the WHOLE feature end-to-end across nodes.
+
+
+Your final message must be ONLY the JSON DAG object — no prose, no markdown fence.

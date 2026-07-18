@@ -1,0 +1,32 @@
+[
+ {
+  "check": "V8.stub_compile",
+  "node_id": "home-continue-integration",
+  "severity": "fatal",
+  "message": "app/home/page.tsx:96 TS2389 Function implementation name must be 'HomeDashboardPage'."
+ },
+ {
+  "check": "V8.stub_compile",
+  "node_id": "my-learning-continue-integration",
+  "severity": "fatal",
+  "message": "app/my-learning/page.tsx:116 TS2389 Function implementation name must be 'MyLearningPage'."
+ },
+ {
+  "check": "V8.stub_compile",
+  "node_id": "continue-card",
+  "severity": "fatal",
+  "message": "components/continue-card.tsx:6 TS2391 Function implementation is missing or not immediately following the declaration."
+ },
+ {
+  "check": "V10.wrong_reason",
+  "node_id": "home-continue-integration",
+  "severity": "fatal",
+  "message": "'app/home/page.test.tsx' fails for the wrong reason: \u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af[1/1]\u23af"
+ },
+ {
+  "check": "V10.wrong_reason",
+  "node_id": "my-learning-continue-integration",
+  "severity": "fatal",
+  "message": "'app/my-learning/page.test.tsx' fails for the wrong reason: \u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af\u23af[1/1]\u23af"
+ }
+]

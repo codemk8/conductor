@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+.DS_Store
+
+# UI server runtime state — regenerate with `make seed`
+runs/ui/

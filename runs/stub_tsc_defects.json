@@ -1,0 +1,62 @@
+[
+ {
+  "check": "V9.types",
+  "node_id": "quality-core",
+  "severity": "fatal",
+  "message": "lib/quality/engine.test.ts:73 TS7006 Parameter 'i' implicitly has an 'any' type."
+ },
+ {
+  "check": "V8.stub_compile",
+  "node_id": "quality-core",
+  "severity": "fatal",
+  "message": "lib/quality/engine.ts:4 TS2304 Cannot find name 'LintSeverity'."
+ },
+ {
+  "check": "V8.stub_compile",
+  "node_id": "lint-format",
+  "severity": "fatal",
+  "message": "lib/quality/format.ts:4 TS2304 Cannot find name 'LintReport'."
+ },
+ {
+  "check": "V8.stub_compile",
+  "node_id": "rule-accessibility-basics",
+  "severity": "fatal",
+  "message": "lib/quality/rules/accessibility-basics.ts:4 TS1155 'const' declarations must be initialized."
+ },
+ {
+  "check": "V8.stub_compile",
+  "node_id": "rule-earned-reveal",
+  "severity": "fatal",
+  "message": "lib/quality/rules/earned-reveal.ts:4 TS1155 'const' declarations must be initialized."
+ },
+ {
+  "check": "V8.stub_compile",
+  "node_id": "rule-hook-quality",
+  "severity": "fatal",
+  "message": "lib/quality/rules/hook-quality.ts:4 TS1155 'const' declarations must be initialized."
+ },
+ {
+  "check": "V8.stub_compile",
+  "node_id": "lint-cli",
+  "severity": "fatal",
+  "message": "lib/quality/rules/index.ts:4 TS1155 'const' declarations must be initialized."
+ },
+ {
+  "check": "V9.types",
+  "node_id": "rule-interaction-rhythm",
+  "severity": "fatal",
+  "message": "lib/quality/rules/interaction-rhythm.test.ts:77 TS7006 Parameter 'i' implicitly has an 'any' type."
+ },
+ {
+  "check": "V8.stub_compile",
+  "node_id": "rule-interaction-rhythm",
+  "severity": "fatal",
+  "message": "lib/quality/rules/interaction-rhythm.ts:4 TS1155 'const' declarations must be initialized."
+ },
+ {
+  "check": "V8.stub_compile",
+  "node_id": "quality-core",
+  "severity": "fatal",
+  "message": "lib/quality/types.ts:10 TS2304 Cannot find name 'LessonRecord'."
+ }
+]
